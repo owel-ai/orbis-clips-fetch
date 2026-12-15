@@ -1,0 +1,33 @@
+name: fetch
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: video url
+        required: true
+      job:
+        description: job id
+        required: true
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download
+        id: dl
+        run: |
+          python3 -m pip install --quiet --upgrade yt-dlp
+          mkdir -p out
+          if ! yt-dlp --no-playlist -f "bv*[height<=720]+ba/b[height<=720]/b" --merge-output-format mp4 -o "out/video.%(ext)s" "${{ inputs.url }}" > log.txt 2>&1; then
+            echo "reason=$(grep -iE 'private|age|sign in|not available in your country|blocked|unavailable|too long' log.txt | head -1 | cut -c1-160)" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          f=$(ls out/video.* | head -1)
+          echo "file=$f" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -c%s "$f")" >> "$GITHUB_OUTPUT"
+      - name: Upload
+        run: |
+          f="${{ steps.dl.outputs.file }}"
+          code=$(curl -s -o resp.txt -w "%{http_code}" -X POST "${{ secrets.SUPABASE_URL }}/storage/v1/object/clips-src/${{ inputs.job }}.mp4" -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_KEY }}" -H "apikey: ${{ secrets.SUPABASE_SERVICE_KEY }}" -H "Content-Type: video/mp4" --data-binary @"$f")
+          echo "upload_http=$code"
+          if [ "$code" != "200" ]; then cat resp.txt; exit 1; fi
