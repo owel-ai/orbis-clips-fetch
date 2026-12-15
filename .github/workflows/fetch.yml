@@ -20,7 +20,7 @@ jobs:
           sudo chmod +x /usr/local/bin/yt-dlp
           yt-dlp --version
           mkdir -p out
-          if ! yt-dlp --no-playlist -f "bv*[height<=720]+ba/b[height<=720]/b" --merge-output-format mp4 -o "out/video.%(ext)s" "${{ inputs.url }}" > log.txt 2>&1; then
+          if ! yt-dlp --no-playlist -S "vcodec:h264,res:720,acodec:aac" -f "bv*[height<=720]+ba/b[height<=720]/b" --merge-output-format mp4 -o "out/video.%(ext)s" "${{ inputs.url }}" > log.txt 2>&1; then
             tail -30 log.txt
             echo "reason=$(grep -iE 'private|age|sign in|not available in your country|blocked|unavailable|too long' log.txt | head -1 | cut -c1-160)" >> "$GITHUB_OUTPUT"
             exit 1
