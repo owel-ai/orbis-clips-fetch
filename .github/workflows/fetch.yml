@@ -21,25 +21,23 @@ jobs:
           yt-dlp --version
           mkdir -p out
           has_audio() { ffmpeg -hide_banner -i "$1" 2>&1 | grep -q "Stream.*Audio"; }
-          if ! yt-dlp --no-playlist -f "bv*[height<=720][vcodec^=avc1]+ba[acodec^=mp4a]/b[height<=720]/b" --merge-output-format mp4 -o "out/video.%(ext)s" "${{ inputs.url }}" > log.txt 2>&1; then
+          ok=0
+          for fmt in "bv*[height<=720][vcodec^=avc1]+ba[acodec^=mp4a]/b[height<=720]/b" "18/b[height<=720]/b" "bv*+ba/b"; do
+            rm -f out/video.*
+            if yt-dlp --no-playlist -f "$fmt" --merge-output-format mp4 -o "out/video.%(ext)s" "${{ inputs.url }}" >> log.txt 2>&1; then
+              got=$(ls out/video.* 2>/dev/null | head -1)
+              if [ -n "$got" ] && has_audio "$got"; then ok=1; echo "downloaded with format: $fmt"; break; fi
+              echo "format $fmt gave no audio track"
+            else
+              echo "format $fmt failed"
+            fi
+          done
+          if [ "$ok" != "1" ]; then
             tail -30 log.txt
-            echo "reason=$(grep -iE 'private|age|sign in|not available in your country|blocked|unavailable|too long' log.txt | head -1 | cut -c1-160)" >> "$GITHUB_OUTPUT"
+            echo "reason=$(grep -iE 'private|age|sign in|not available in your country|blocked|unavailable|too long|confirm you.re not a bot' log.txt | head -1 | cut -c1-160)" >> "$GITHUB_OUTPUT"
             exit 1
           fi
           f=$(ls out/video.* | head -1)
-          if ! has_audio "$f"; then
-            echo "no audio stream in the first download, retrying with the plain mp4 format"
-            rm -f out/video.*
-            if ! yt-dlp --no-playlist -f "18/b[height<=720]/b" --merge-output-format mp4 -o "out/video.%(ext)s" "${{ inputs.url }}" >> log.txt 2>&1; then
-              tail -30 log.txt
-              exit 1
-            fi
-            f=$(ls out/video.* | head -1)
-            if ! has_audio "$f"; then
-              echo "the downloaded file has no audio track, so there is nothing to transcribe"
-              exit 1
-            fi
-          fi
           echo "file=$f" >> "$GITHUB_OUTPUT"
           echo "size=$(stat -c%s "$f")" >> "$GITHUB_OUTPUT"
       - name: Upload
